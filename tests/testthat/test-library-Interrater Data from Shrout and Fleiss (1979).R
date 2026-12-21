@@ -6,17 +6,16 @@ context("Library: Interrater Data from Shrout and Fleiss (1979)")
 test_that("intraclassCorrelation results match", {
 
   # Load from JASP example file
-  jaspFile <- libraryExamplePath("Interrater Data from Shrout and Fleiss (1979).jasp")
+  jaspFile <- jaspTools::examplePath("Interrater Data from Shrout and Fleiss (1979).jasp", source = "library")
   opts <- jaspTools::analysisOptions(jaspFile)
   dataset <- jaspTools::extractDatasetFromJASPFile(jaspFile)
 
   set.seed(1)
   results <- jaspTools::runAnalysis("intraclassCorrelation", dataset, opts)
 
-  table <- results[["results"]][["table"]][["data"]]
-  jaspTools::expect_equal_tables(table,
-    list(0.714841511510497, 0.342465949421523, "ICC3,1", 0.945858444552497
-    ))
+  snapshotTableNode <- results[["results"]][["table"]]
+  table <- snapshotTableNode[["data"]]
+  jaspTools::expect_snapshot_table(snapshotTableNode, "intraclass-correlation")
 
 })
 

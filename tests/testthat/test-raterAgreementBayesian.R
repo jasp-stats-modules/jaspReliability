@@ -11,23 +11,13 @@ set.seed(1)
 results <- runAnalysis("raterAgreementBayesian", testthat::test_path("binaryTestDt.csv"), options)
 
 test_that("Bayesian Cohen's kappa table results match", {
-  table <- results[["results"]][["cohensKappa"]][["data"]]
-  jaspTools::expect_equal_tables(table,
-                                 list(0.497309168071882, 0.101456951312119, 0.2248625405901, 0.610314099076576,
-                                      "V1 - V2", 0.361389077347582, 0.549270719208197, 0.00831861661275699,
-                                      0.101477744164802, 0.594926522649455, "V1 - V3", 0.212873342164137,
-                                      0.48120823704866, -0.0152519056512471, 0.065599743656698, 0.515139967514635,
-                                      "V2 - V3", 0.153836357074565))
+  table <- results[["results"]][["cohensKappa"]]
+  jaspTools::expect_snapshot_table(table, "bayesian-cohen-s-kappa")
 })
 
 test_that("Bayesian Fleiss' kappa table results match", {
-  table <- results[["results"]][["fleissKappa"]][["data"]]
-  jaspTools::expect_equal_tables(table,
-                                 list(0.502247078591049, 0.0847726200041091, 0.217112915919341, 0.610314099076576,
-                                      "V1 - V2", 0.350679562118738, 0.599705993446189, -0.143144301852982,
-                                      -0.011904994892567, 0.594926522649455, "V1 - V3", 0.135149049441701,
-                                      0.563938371006704, -0.23736733795919, -0.111789382618539, 0.515139967514635,
-                                      "V2 - V3", 0.023679609250933))
+  table <- results[["results"]][["fleissKappa"]]
+  jaspTools::expect_snapshot_table(table, "bayesian-fleiss-kappa")
 })
 
 test_that("Bayesian Cohen's kappa posterior plot matches", {
@@ -71,9 +61,9 @@ test_that("Bayesian weighted Cohen's kappa respects ordered factor levels", {
   options$setSeed         <- TRUE
   set.seed(1)
   results <- runAnalysis("raterAgreementBayesian", df, options)
-  table <- results[["results"]][["cohensKappa"]][["data"]]
-  jaspTools::expect_equal_tables(table,
-                                 list(0.354036681660039, 0.683649818542856, "r1 - r2", 0.949148468430387))
+  snapshotTableNode <- results[["results"]][["cohensKappa"]]
+  table <- snapshotTableNode[["data"]]
+  jaspTools::expect_snapshot_table(snapshotTableNode, "bayesian-weighted-cohen-s-kappa-respects-ordered-factor-levels")
 })
 
 test_that("Bayesian weighted Cohen's kappa requires ordinal variables", {
@@ -100,10 +90,8 @@ test_that("Bayesian Cohen's kappa uses pairwise complete cases", {
   options$setSeed     <- TRUE
   set.seed(1)
   results <- runAnalysis("raterAgreementBayesian", df, options)
-  table <- results[["results"]][["cohensKappa"]][["data"]]
-  jaspTools::expect_equal_tables(table,
-                                 list(0.646968065111668, 6, "r1 - r2", 0.537569858350333, 6, "r1 - r3",
-                                      0.0105306190761147, 6, "r2 - r3"))
+  table <- results[["results"]][["cohensKappa"]]
+  jaspTools::expect_snapshot_table(table, "bayesian-cohen-s-kappa-uses-pairwise-complete-cases")
 })
 
 test_that("Bayesian Cohen's kappa errors cleanly when rater pairs have no overlap", {
@@ -128,12 +116,10 @@ test_that("Bayesian Fleiss' kappa skips pairs whose ratings do not vary", {
   options$setSeed     <- TRUE
   set.seed(1)
   results <- runAnalysis("raterAgreementBayesian", df, options)
-  table <- results[["results"]][["fleissKappa"]][["data"]]
+  snapshotTableNode <- results[["results"]][["fleissKappa"]]
+  table <- snapshotTableNode[["data"]]
   # r2 and r3 are identical, so with the seed set per pair r1 - r2 and r1 - r3 have identical posteriors
-  jaspTools::expect_equal_tables(table,
-                                 list(-0.599865167476499, -0.272496200226045, "r1 - r2", -0.0135617605383569,
-                                      -0.599865167476499, -0.272496200226045, "r1 - r3", -0.0135617605383569,
-                                      "", "", "r2 - r3", ""))
+  jaspTools::expect_snapshot_table(snapshotTableNode, "bayesian-fleiss-kappa-skips-pairs-whose-ratings-do-not-vary")
   footnotes <- vapply(results[["results"]][["fleissKappa"]][["footnotes"]], `[[`, character(1L), "text")
   expect_true("Some rater pairs could not be computed: r2 - r3 (the ratings do not vary)." %in% footnotes)
 })
@@ -158,4 +144,133 @@ test_that("Raters in rows match raters in columns", {
 
   estimates <- function(results) lapply(results[["results"]][["cohensKappa"]][["data"]], function(row) unlist(row[c("mean", "lower", "upper")]))
   expect_equal(estimates(resultsRows), estimates(resultsColumns))
+})
+
+test_that("An unpaired rater does not disrupt weighted kappa or shared ordinal distances", {
+  ratings <- data.frame(
+    A = c(rep(c(1, 2, 4, 4, 2, 1), 10), rep(NA_real_, 12)),
+    B = c(rep(c(1, 4, 4, 2, 2, 2), 10), rep(NA_real_, 12)),
+    Bridge = c(rep(c(1, 3, 4, 4, 2, 1), 10), rep(NA_real_, 12)),
+    Isolated = c(rep(NA_real_, 60), rep(c(5, 6), 6))
+  )
+  opts <- analysisOptions("raterAgreementBayesian")
+  opts$cohensKappa <- TRUE
+  opts$cohensKappaType <- "weighted"
+  opts$weightType <- "quadratic"
+  opts$setSeed <- TRUE
+  opts$seed <- 42
+  opts$samples <- 1000
+  fit <- function(data, orientation) {
+    opts$variables <- names(data)
+    opts$variables.types <- rep("ordinal", ncol(data))
+    opts$dataStructure <- orientation
+    result <- runAnalysis("raterAgreementBayesian", data, opts, view = FALSE)
+    expect_identical(result[["status"]], "complete")
+    result[["results"]][["cohensKappa"]]
+  }
+  baseline <- fit(ratings[, 1:3], "ratersInColumns")
+  withIsolated <- fit(ratings, "ratersInColumns")
+  expect_length(withIsolated[["data"]], 6L)
+  expect_equal(withIsolated[["data"]][c(1, 2, 4)], baseline[["data"]])
+  expect_true(all(vapply(withIsolated[["data"]][c(3, 5, 6)], function(row) row[["n"]] == 0L, logical(1L))))
+
+  inRows <- fit(as.data.frame(t(ratings)), "ratersInRows")
+  extract <- function(table) lapply(table[["data"]], function(row) row[c("mean", "lower", "upper", "n")])
+  expect_equal(extract(inRows), extract(withIsolated))
+
+  ratings$Separate <- c(rep(NA_real_, 60), rep(c(5, 6, 6, 5), 3))
+  twoPanels <- fit(ratings, "ratersInColumns")
+  expect_equal(twoPanels[["data"]][c(1, 2, 5)], baseline[["data"]])
+  expect_true(is.finite(twoPanels[["data"]][[10]][["mean"]]))
+
+  ratings$Isolated[ratings$Isolated == 5] <- 1
+  ratings$Isolated[ratings$Isolated == 6] <- 5
+  ratings$Separate[ratings$Separate == 5] <- 1
+  ratings$Separate[ratings$Separate == 6] <- 5
+  sharedEndpoint <- fit(ratings, "ratersInColumns")
+  expect_equal(sharedEndpoint[["data"]][c(1, 2, 5)], baseline[["data"]])
+  expect_true(is.finite(sharedEndpoint[["data"]][[10]][["mean"]]))
+})
+
+test_that("Unrelated raters do not remove shared category levels from separated panels", {
+  ratings <- data.frame(
+    A = c(rep(c(1, 2, 4, 5), 10), rep(NA_real_, 48)),
+    B = c(rep(c(1, 4, 5, 5), 10), rep(NA_real_, 48)),
+    C = c(rep(NA_real_, 40), rep(c(2, 3, 4, 2), 10), rep(NA_real_, 8)),
+    D = c(rep(NA_real_, 40), rep(c(2, 4, 4, 3), 10), rep(NA_real_, 8)),
+    Isolated = c(rep(NA_real_, 80), rep(c(6, 7), 4))
+  )
+  opts <- analysisOptions("raterAgreementBayesian")
+  opts$cohensKappa <- TRUE
+  opts$cohensKappaType <- "weighted"
+  opts$setSeed <- TRUE
+  opts$samples <- 1000
+  fit <- function(data) {
+    opts$variables <- names(data)
+    opts$variables.types <- rep("ordinal", ncol(data))
+    result <- runAnalysis("raterAgreementBayesian", data, opts, view = FALSE)
+    expect_identical(result[["status"]], "complete")
+    result[["results"]][["cohensKappa"]][["data"]]
+  }
+  pair <- function(rows, label) {
+    index <- which(vapply(rows, `[[`, character(1L), "ratings") == label)
+    expect_length(index, 1L)
+    rows[[index[1L]]]
+  }
+  expected <- fit(ratings[, 1:4])
+  actual <- fit(ratings)
+  expect_equal(pair(actual, "A - B"), pair(expected, "A - B"))
+  expect_equal(pair(actual, "C - D"), pair(expected, "C - D"))
+
+  ratings$Partner <- c(rep(NA_real_, 80), rep(c(6, 7, 7, 6), 2))
+  withThirdPanel <- fit(ratings)
+  expect_equal(pair(withThirdPanel, "A - B"), pair(expected, "A - B"))
+  expect_equal(pair(withThirdPanel, "C - D"), pair(expected, "C - D"))
+  expect_true(is.finite(pair(withThirdPanel, "Isolated - Partner")[["mean"]]))
+
+  ratings$Isolated[81:88] <- rep(c(1, 6), 4)
+  ratings$Partner[81:88] <- rep(c(1, 6, 6, 1), 2)
+  withOneSharedLabel <- fit(ratings)
+  expect_equal(pair(withOneSharedLabel, "A - B"), pair(expected, "A - B"))
+  expect_equal(pair(withOneSharedLabel, "C - D"), pair(expected, "C - D"))
+
+  reordered <- fit(ratings[, c("Isolated", "Partner", "C", "D", "A", "B")])
+  expect_equal(pair(reordered, "A - B"), pair(expected, "A - B"))
+  expect_equal(pair(reordered, "C - D"), pair(expected, "C - D"))
+})
+
+test_that("Genuinely contradictory category orders affect only the pairs using them", {
+  levelOrder <- c("low", "medium", "high")
+  a <- rep(c("low", "medium", "high"), 6)
+  b <- rep(c("low", "high", "high", "medium", "medium", "high"), 3)
+  ratings <- data.frame(A = ordered(a, levels = levelOrder), B = ordered(b, levels = levelOrder),
+                        C = ordered(a, levels = rev(levelOrder)))
+  opts <- analysisOptions("raterAgreementBayesian")
+  opts$variables <- names(ratings)
+  opts$variables.types <- rep("ordinal", 3)
+  opts$cohensKappa <- TRUE
+  opts$cohensKappaType <- "weighted"
+  opts$setSeed <- TRUE
+  opts$samples <- 1000
+  result <- runAnalysis("raterAgreementBayesian", ratings, opts, view = FALSE)
+  table <- result[["results"]][["cohensKappa"]]
+  expect_true(is.finite(table[["data"]][[1]][["mean"]]))
+  expect_equal(vapply(table[["data"]][2:3], `[[`, character(1L), "mean"), c("", ""))
+  expect_true(any(grepl("contradictory or ambiguous", vapply(table[["footnotes"]], `[[`, character(1L), "text"))))
+})
+
+test_that("The posterior density retains mass within the bounds of kappa", {
+  set.seed(42)
+  ratings <- cbind(rep(1:2, each = 90), c(2L, rep(1L, 89), rep(2L, 90)))
+  fit <- jaspReliability:::.raterAgreementBayesianPairSamples(ratings, nLevels = 2L,
+                                                            weightExponent = NULL, chance = "cohen",
+                                                            prior = .001, samples = 5000L)
+  for (draws in list(fit[["kappa"]], -fit[["kappa"]])) {
+    plot <- jaspReliability:::.raterAgreementBayesianPosteriorPlot(draws, list(ci = TRUE, ciLevel = .95), "Cohen's kappa")
+    data <- plot[["data"]]
+    limits <- plot[["scales"]]$get_scales("x")$limits
+    expect_true(all(c(data[["x"]], limits) >= -1 & c(data[["x"]], limits) <= 1))
+    densityArea <- sum(diff(data[["x"]]) * (head(data[["y"]], -1) + tail(data[["y"]], -1)) / 2)
+    expect_equal(densityArea, 1, tolerance = .025)
+  }
 })
